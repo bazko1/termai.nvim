@@ -5,18 +5,49 @@ function M.setup(_)
     local term = require("terminal")
 
     vim.keymap.set("n", "<leader>ai", function()
-        term.open_float()
+        term.open_float({ placeholder = true })
     end, { silent = true })
+
+    -- send yes
+    vim.keymap.set("n", "<leader>ay", function()
+        term.send_prompt("1")
+    end, { silent = true })
+
+    -- send no
+    vim.keymap.set("n", "<leader>an", function()
+        term.send_prompt("3")
+    end, { silent = true })
+
+    vim.api.nvim_create_user_command("TermAIToggleScroll", function()
+        term.scroll_enabled = not term.scroll_enabled
+        vim.print(term.scroll_enabled)
+    end, { nargs = 0 })
 
     vim.api.nvim_create_user_command("TermAISend", function(opts)
         term.send_prompt(opts.args)
     end, { nargs = 1 })
 
+    vim.api.nvim_create_user_command("TermAIOpen", function(opts)
+        if term.get_term_buf() then
+            vim.print("term-ai session already exists")
+            return
+        end
+        term.open_term(opts.args)
+    end, { nargs = "?" })
+
+    -- TODO: Whenever claude asks for allowing running some script it would be useful to have shortcut for quickly copying it
+    -- vim.api.nvim_create_user_command("TermAICopyScript", function(opts)
+    -- end, { nargs = 1 })
+
     vim.api.nvim_create_user_command("TermAIMarkdownResponse", function()
+        if not term.get_term_buf() then
+            vim.print("No active term-ai session")
+            return
+        end
         term.send_prompt("/copy")
         vim.defer_fn(function()
             vim.cmd(
-                "vnew |  0put | setlocal buftype=nofile | setlocal bufhidden=hide | setlocal filetype=markdown | setlocal wrap"
+                "vnew |  0put | setlocal buftype=nofile | setlocal bufhidden=hide | setlocal filetype=markdown | setlocal wrap | %s/\\%x00/\r/ge"
             )
         end, 200)
         -- TODO: probably would be better as not saved, but named file with randomish name and md extension
