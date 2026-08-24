@@ -105,7 +105,7 @@ M.open_float = function()
         buf = existing
     else
         buf = vim.api.nvim_create_buf(false, true)
-        vim.api.nvim_set_option_value("buftype", "acwrite", { buf = buf })
+        vim.api.nvim_set_option_value("buftype", "acwrite", { buf = buf, scope = "local" })
         vim.api.nvim_buf_set_name(buf, M.PROMPT_NAME)
 
         vim.api.nvim_create_autocmd("BufWriteCmd", {
@@ -149,7 +149,8 @@ M.open_float = function()
                     vim.fn.jobstart({ M.TERM_APP, prompt }, { term = true })
                     local termwin = vim.api.nvim_get_current_win()
                     local termbuf = vim.api.nvim_get_current_buf()
-                    vim.api.nvim_set_option_value("number", false, { win = termwin })
+                    vim.api.nvim_set_option_value("number", false, { win = termwin, scope = "local" })
+                    vim.api.nvim_set_option_value("filetype", "markdown", { buf = termbuf, scope = "local" })
                     vim.api.nvim_buf_set_name(termbuf, M.TERM_NAME)
                     attach_autoscroll(termbuf)
                     vim.api.nvim_set_current_win(prev_win)
@@ -180,9 +181,9 @@ M.open_float = function()
         title = " Type prompt, then :w ",
         title_pos = "center",
     })
-    vim.api.nvim_set_option_value("number", true, { win = win })
-    vim.api.nvim_set_option_value("wrap", true, { win = win })
-    vim.api.nvim_set_option_value("statusline", " %{mode()=='n'?'NORMAL':'INSERT'} ", { win = win })
+    vim.api.nvim_set_option_value("filetype", "markdown", { buf = buf, scope = "local" })
+    vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
+    vim.api.nvim_set_option_value("statusline", " %{mode()=='n'?'NORMAL':'INSERT'} ", { win = win, scope = "local" })
     vim.cmd("startinsert!")
 end
 
