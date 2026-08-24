@@ -4,7 +4,7 @@ local M = {}
 -- local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
 --  dir .. "../bash.sh"
 M.TERM_APP = "claude"
-M.TERM_APP_ARGS = "--model claude-fable-5 --effort xhigh --fallback-model claude-opus-4-8"
+M.TERM_APP_ARGS = "--model claude-opus-4-8 --effort xhigh --fallback-model claude-opus-4-8 --verbose"
 M.TERM_NAME = "term-ai"
 M.PROMPT_NAME = "prompt-ai"
 
@@ -132,10 +132,10 @@ M.open_float = function(opts)
 
         vim.keymap.set("n", "<CR>", "<cmd>w<CR>", { buffer = buf })
 
-        vim.keymap.set("n", "<Esc><Esc>", function()
-            vim.api.nvim_win_close(0, true)
-            vim.api.nvim_buf_delete(buf, { force = true })
-        end, { buffer = buf })
+        -- vim.keymap.set("n", "<Esc><Esc>", function()
+        --     vim.api.nvim_win_close(0, true)
+        --     vim.api.nvim_buf_delete(buf, { force = true })
+        -- end, { buffer = buf })
     end
 
     if source_name ~= "" and M.get_term_buf() == nil and opts.placeholder then
