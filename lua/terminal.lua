@@ -50,6 +50,55 @@ M.send_prompt = function(prompt)
     end, 100)
 end
 
+-- Returns `preferred` if it is a valid non-floating window, otherwise the
+-- first non-floating window in the current tabpage.
+M.regular_win = function(preferred)
+    local function is_regular(w)
+        return w and vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_config(w).relative == ""
+    end
+    if is_regular(preferred) then
+        return preferred
+    end
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if is_regular(w) then
+            return w
+        end
+    end
+end
+
+-- Send `prompt` to the term-ai session, showing it in a vsplit if it is not
+-- visible, or start a new session with `prompt` if none exists.
+M.deliver_prompt = function(prompt)
+    local existing_term = M.get_term_buf()
+    if not existing_term then
+        M.open_term(prompt, true)
+        return
+    end
+
+    local term_win
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        if vim.api.nvim_win_get_buf(w) == existing_term then
+            term_win = w
+            break
+        end
+    end
+    if not term_win then
+        vim.cmd("vsplit")
+        vim.api.nvim_set_current_buf(existing_term)
+    end
+    M.attach_autoscroll(existing_term)
+    local chan = M.get_channel(existing_term)
+    if not chan then
+        return
+    end
+    vim.fn.chansend(chan, prompt)
+    vim.defer_fn(function()
+        vim.fn.chansend(chan, "\r")
+    end, 100)
+end
+
+-- opts.placeholder: prefill the prompt with the current file:line (new session only)
+-- opts.continuous: keep the prompt float open after sending and just clear it
 M.open_float = function(opts)
     opts = opts or {}
     local source_name = vim.api.nvim_buf_get_name(0)
@@ -84,6 +133,15 @@ M.open_float = function(opts)
 
     if existing ~= -1 and vim.api.nvim_buf_is_valid(existing) then
         buf = existing
+        -- prompt float already open (e.g. left open in continuous mode): focus it
+        for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+            if vim.api.nvim_win_get_buf(w) == buf then
+                vim.b[buf].termai_continuous = opts.continuous == true
+                vim.api.nvim_set_current_win(w)
+                vim.cmd("startinsert!")
+                return
+            end
+        end
     else
         buf = vim.api.nvim_create_buf(false, true)
         vim.api.nvim_set_option_value("buftype", "acwrite", { buf = buf, scope = "local" })
@@ -91,42 +149,29 @@ M.open_float = function(opts)
 
         vim.api.nvim_create_autocmd("BufWriteCmd", {
             buffer = buf,
-            once = true,
             callback = function()
                 local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
                 local prompt = table.concat(lines, "\n")
+                local continuous = vim.b[buf].termai_continuous
+                local source_win = vim.b[buf].termai_source_win
 
-                vim.api.nvim_win_close(0, true)
-                vim.api.nvim_buf_delete(buf, { force = true })
-                buf = nil
-
-                local existing_term = M.get_term_buf()
-
-                if existing_term then
-                    local term_win
-                    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-                        if vim.api.nvim_win_get_buf(w) == existing_term then
-                            term_win = w
-                            break
-                        end
-                    end
-                    if not term_win then
-                        vim.cmd("vsplit")
-                        vim.api.nvim_set_current_buf(existing_term)
-                        term_win = vim.api.nvim_get_current_win()
-                    end
-                    M.attach_autoscroll(existing_term)
-                    local chan = M.get_channel(existing_term)
-                    if not chan then
+                if continuous then
+                    if prompt:match("^%s*$") then
                         return
                     end
-                    vim.fn.chansend(chan, prompt)
-                    vim.defer_fn(function()
-                        vim.fn.chansend(chan, "\r")
-                    end, 100)
+                    -- keep the float open, only clear the input
+                    vim.api.nvim_buf_set_lines(buf, 0, -1, false, {})
+                    vim.bo[buf].modified = false
                 else
-                    buf = M.open_term(prompt, true)
+                    vim.api.nvim_win_close(0, true)
+                    vim.api.nvim_buf_delete(buf, { force = true })
                 end
+
+                -- open/split the terminal from a regular window, not from the float
+                local target_win = M.regular_win(source_win) or vim.api.nvim_get_current_win()
+                vim.api.nvim_win_call(target_win, function()
+                    M.deliver_prompt(prompt)
+                end)
             end,
         })
 
@@ -144,6 +189,9 @@ M.open_float = function(opts)
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "I am working on file `" .. filename .. ":" .. line .. "`. " })
     end
 
+    vim.b[buf].termai_continuous = opts.continuous == true
+    vim.b[buf].termai_source_win = vim.api.nvim_get_current_win()
+
     local win = vim.api.nvim_open_win(buf, true, {
         relative = "editor",
         width = math.floor(vim.o.columns * 0.6),
@@ -157,7 +205,11 @@ M.open_float = function(opts)
     vim.api.nvim_set_option_value("filetype", "markdown", { buf = buf, scope = "local" })
     vim.api.nvim_set_option_value("wrap", true, { win = win, scope = "local" })
     vim.api.nvim_set_option_value("linebreak", true, { win = win, scope = "local" })
-    vim.api.nvim_set_option_value("statusline", " %{mode()=='n'?'NORMAL':'INSERT'} ", { win = win, scope = "local" })
+    vim.api.nvim_set_option_value(
+        "statusline",
+        " %{mode()=='n'?'NORMAL':'INSERT'} %=term-ai prompt ",
+        { win = win, scope = "local" }
+    )
     vim.cmd("startinsert!")
 end
 

@@ -5,7 +5,7 @@ function M.setup(_)
     local term = require("terminal")
 
     vim.keymap.set("n", "<leader>ai", function()
-        term.open_float({ placeholder = true })
+        term.open_float({ placeholder = true, continuous = false })
     end, { silent = true })
 
     -- send yes
