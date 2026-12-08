@@ -39,22 +39,24 @@ function M.setup(_)
     -- vim.api.nvim_create_user_command("TermAICopyScript", function(opts)
     -- end, { nargs = 1 })
 
-    vim.api.nvim_create_user_command("TermAIMarkdownResponse", function()
+    vim.api.nvim_create_user_command("TermAIMarkdownResponse", function(opts)
         if not term.get_term_buf() then
             vim.print("No active term-ai session")
             return
         end
+        local file_cmd = opts.args ~= "" and (" | file " .. vim.fn.fnameescape(opts.args)) or ""
         term.send_prompt("/copy")
         vim.defer_fn(function()
             vim.cmd(
-                "vnew |  0put | setlocal buftype=nofile | setlocal bufhidden=hide | setlocal filetype=markdown | setlocal wrap | %s/\\%x00/\r/ge"
+                "enew |  0put | setlocal buftype=nofile | setlocal bufhidden=hide | setlocal filetype=markdown | setlocal wrap | %s/\\%x00/\r/ge"
+                    .. file_cmd
             )
         end, 200)
         -- TODO: probably would be better as not saved, but named file with randomish name and md extension
         -- TODO: makes sense to have special register for that instead of " so that we could even compare if it changed and if not do not execute copy
         -- could consider just opening /tmp/claude-1000/response.md not sure how it maps to multiple claude processes
         -- TODO: wait for copy output text event instead of arbitrary wait or add some kind of observer on register change
-    end, { nargs = 0 })
+    end, { nargs = "?" })
 
     vim.api.nvim_create_user_command("TermAIInfo", function()
         vim.print(term.TERM_APP)
